@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexxor – Test Server Vers. 1.4</title>
+
+  <link rel="icon" href="/static/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css?v=1003">
+</head>
+
+<body>
+  <img class="brand-logo" src="/static/logo.png" alt="Nexxor Logo">
+
+  <main class="page">
+    <header class="header">
+      <h1>Nexxor – Test Server Vers. 1.4</h1>
+
+      <div class="controls">
+        <button id="refreshBtn" type="button">Aktualisieren</button>
+
+        <div class="meta">
+          Auto-Refresh: <strong id="autoRefresh">24 Stunden</strong><br>
+          Letztes Update: <strong id="lastUpdate">--</strong><br>
+          <span class="clock" id="clockLine">--</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- KACHELN -->
+    <section id="tiles" class="kachel-container"></section>
+
+    <!-- TOPICS -->
+    <section class="topics-wrap">
+      <div class="topics-panel">
+        <div class="topics-title">Top Themen Wirtschaft – Verifiziert</div>
+        <div class="topics-sub">Proof-first • Quellen sichtbar • Unverified klar markiert • Konflikte transparent</div>
+        <div id="topicsGrid" class="topics-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/main.js?v=1001"></script>
+</body>
+</html>
+

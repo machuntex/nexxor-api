@@ -1,0 +1,355 @@
+// ===== Nexxor main.js (Tiles + Currency Fix + Prev Fallback + AutoRefresh 1h) =====
+const $ = (id) => document.getElementById(id);
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+// robust: akzeptiert Number oder "1.609,00" oder "1609.00"
+function parseNumAny(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+
+  const s = String(v).trim();
+  if (!s || s === "--") return null;
+
+  // deutsches Format: "1.609,00" -> "1609.00"
+  if (s.includes(",")) {
+    const norm = s.replace(/\./g, "").replace(",", ".");
+    const n = Number(norm);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function formatDE(num, decimals = 2) {
+  const n = parseNumAny(num);
+  if (n === null) return "--";
+  return n.toLocaleString("de-DE", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function formatPct(p) {
+  const n = parseNumAny(p);
+  if (n === null) return "--";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2).replace(".", ",")} %`;
+}
+
+// ---- Currency helpers ----
+function inferCurrencyCode(symbol) {
+  const s = String(symbol || "").toUpperCase();
+  if (s.endsWith(".DE")) return "EUR";
+  if (s.endsWith(".MI") || s.endsWith(".PA")) return "EUR";
+  if (s.endsWith(".HK")) return "HKD";
+  if (s.endsWith(".T"))  return "JPY";
+  if (s.endsWith(".L"))  return "GBP";
+  if (s.endsWith(".OL")) return "NOK";
+  if (s.endsWith(".SA")) return "BRL";
+  return "USD";
+}
+
+function currencyDisplay(code) {
+  const c = String(code || "").toUpperCase();
+  switch (c) {
+    case "EUR": return { prefix: "€",  suffix: "" };
+    case "USD": return { prefix: "$",  suffix: "" };
+    case "GBP": return { prefix: "£",  suffix: "" };
+    case "JPY": return { prefix: "¥",  suffix: "" };
+    case "HKD": return { prefix: "HK$", suffix: "" };
+    case "NOK": return { prefix: "",   suffix: "NOK" };
+    case "BRL": return { prefix: "R$", suffix: "" };
+    default:    return { prefix: "",   suffix: c };
+  }
+}
+
+function formatMoney(num, code) {
+  const n = parseNumAny(num);
+  if (n === null) return "--";
+  const { prefix, suffix } = currencyDisplay(code);
+  const v = formatDE(n);
+  if (prefix) return `${prefix} ${v}`;
+  if (suffix) return `${v} ${suffix}`;
+  return v;
+}
+
+// ---- VISUAL gradient intensity ----
+function computeAlpha(absPct) {
+  const a = 0.14 + Math.min(absPct, 6) * 0.083;
+  return Math.max(0.14, Math.min(a, 0.64));
+}
+
+function tileBackground(pct) {
+  const n = parseNumAny(pct) ?? 0;
+  const absPct = Math.abs(n);
+  const a = computeAlpha(absPct);
+
+  const green = `rgba(0, 210, 120, ${a})`;
+  const red   = `rgba(255, 70, 70, ${a})`;
+  const base = n >= 0 ? green : red;
+
+  return `linear-gradient(180deg, ${base} 0%, rgba(0,0,0,0.38) 100%)`;
+}
+
+/**
+ * Normalize /stocks JSON -> { asof: string|null, items: [{symbol, prev, curr, pct, ccy}] }
+ */
+function normalizeStocksPayload(payload) {
+  if (!payload) return { asof: null, items: [] };
+
+  // bevorzugt: {asof, items:[...]}
+  if (Array.isArray(payload.items)) {
+    return { asof: payload.asof || payload.ts || payload.time || null, items: payload.items };
+  }
+
+  // falls direkt array
+  if (Array.isArray(payload)) {
+    return { asof: null, items: payload };
+  }
+
+  const candidate =
+    payload.data ||
+    payload.stocks ||
+    payload.quotes ||
+    payload.result ||
+    payload.payload ||
+    null;
+
+  const obj = candidate && typeof candidate === "object" ? candidate : payload;
+
+  // dict {SYM: {...}}
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    const items = [];
+
+    for (const [symbol, v] of Object.entries(obj)) {
+      if (!v || typeof v !== "object") continue;
+
+      const prev =
+        v.prev ?? v.vortag ?? v.previous ?? v.previousClose ?? v.prevClose ??
+        v.closePrev ?? v.c_prev ?? v.yesterday ?? v.lastClose ?? v.pclose ?? v.prev_close ?? null;
+
+      const curr =
+        v.curr ?? v.aktuell ?? v.current ?? v.last ?? v.price ?? v.c ??
+        v.close ?? v.lastPrice ?? v.ltp ?? null;
+
+      let pct =
+        v.pct ?? v.changePct ?? v.change_pct ?? v.changePercent ?? v.dp ??
+        v.percent ?? v.pctChange ?? v.p_change ?? v.change_percent ?? null;
+
+      const ccy =
+        v.ccy ?? v.currency ?? v.currCode ?? v.unit ?? v.fx ?? "";
+
+      const prevN = parseNumAny(prev);
+      const currN = parseNumAny(curr);
+
+      if ((pct === null || pct === undefined) && prevN !== null && currN !== null && prevN !== 0) {
+        pct = ((currN - prevN) / prevN) * 100;
+      }
+
+      const pctN = parseNumAny(pct);
+
+      items.push({
+        symbol,
+        prev: prevN,
+        curr: currN,
+        pct:  pctN,
+        ccy:  String(ccy || "").trim(),
+      });
+    }
+
+    return { asof: payload.asof || payload.ts || payload.time || null, items };
+  }
+
+  return { asof: payload.asof || null, items: [] };
+}
+
+// Vortag-Fallback aus curr + pct
+function computePrevFallback(curr, pct) {
+  const c = parseNumAny(curr);
+  const p = parseNumAny(pct);
+  if (c === null || p === null) return null;
+
+  const factor = 1 + (p / 100);
+  if (!Number.isFinite(factor) || factor === 0) return null;
+
+  return c / factor;
+}
+
+function renderTiles(items) {
+  const host = $("tiles");
+  if (!host) return;
+
+  host.innerHTML = "";
+
+  const arr = Array.isArray(items) ? items : [];
+  if (!arr.length) {
+    host.innerHTML = `<div class="notice">Keine Stock-Daten zum Rendern.</div>`;
+    return;
+  }
+
+  // Sort by performance (desc) – null pct -> 0
+  const sorted = [...arr].sort((a, b) => (Number(b.pct ?? 0) - Number(a.pct ?? 0)));
+
+  for (const it of sorted) {
+    const pct = parseNumAny(it.pct) ?? 0;
+    const up = pct >= 0;
+
+    const code = (it.ccy && String(it.ccy).trim().length)
+      ? String(it.ccy).trim()
+      : inferCurrencyCode(it.symbol);
+
+    const currN = parseNumAny(it.curr);
+    const prevN = parseNumAny(it.prev);
+
+    const prevResolved = (prevN !== null) ? prevN : computePrevFallback(currN, pct);
+
+    const tile = document.createElement("div");
+    tile.className = "kurs-box";
+    tile.style.backgroundImage = tileBackground(pct);
+
+    const arrow = up ? "▲" : "▼";
+
+    tile.innerHTML = `
+      <div class="ticker">${it.symbol ?? "--"}</div>
+
+      <div class="kurs-row">
+        <span class="label">Vortag</span>
+        <span class="value">${formatMoney(prevResolved, code)}</span>
+      </div>
+
+      <div class="kurs-row">
+        <span class="label">Heute</span>
+        <span class="value ${up ? "pct-up" : "pct-down"}">${formatPct(pct)} <span class="arrow">${arrow}</span></span>
+      </div>
+
+      <div class="kurs-row">
+        <span class="label">Aktuell</span>
+        <span class="value">${formatMoney(currN, code)}</span>
+      </div>
+    `;
+
+    host.appendChild(tile);
+  }
+}
+
+// Topics wie gehabt
+function renderTopics(items) {
+  const grid = $("topicsGrid");
+  if (!grid) return;
+
+  grid.innerHTML = "";
+  const top3 = (items || []).slice(0, 3);
+
+  for (const t of top3) {
+    const status = (t.status || "UNVERIFIED").toUpperCase();
+    const isVerified = status === "VERIFIED";
+    const badgeClass = isVerified ? "badge verified" : "badge unverified";
+    const img = t.image ? `<img class="topic-image" src="${t.image}" alt="topic image">` : "";
+
+    const bullets = Array.isArray(t.bullets) ? t.bullets : [];
+    const sources = Array.isArray(t.sources) ? t.sources : [];
+
+    const bulletsHtml = bullets.length
+      ? `<ul class="topic-bullets">${bullets.map(b => `<li>${b}</li>`).join("")}</ul>`
+      : "";
+
+    const sourcesHtml = sources.length
+      ? `<div class="topic-sources">${sources.map(s => {
+          const name = s.name || "Quelle";
+          const url = s.url || "#";
+          const tier = s.tier || "";
+          const asof = s.asof || "";
+          return `<a class="topic-source" href="${url}" target="_blank" rel="noopener">${name}${tier ? ` • ${tier}` : ""}${asof ? ` • ${asof}` : ""}</a>`;
+        }).join("")}</div>`
+      : "";
+
+    const card = document.createElement("div");
+    card.className = "topic-card";
+    card.innerHTML = `
+      <div class="topic-head">
+        <div class="topic-title">${t.title || "—"}</div>
+        <div class="${badgeClass}">${isVerified ? "VERIFIED" : "NOCH NICHT VERIFIED"}</div>
+      </div>
+      ${img}
+      <div class="topic-summary">${t.summary || ""}</div>
+      ${bulletsHtml}
+      ${sourcesHtml}
+    `;
+    grid.appendChild(card);
+  }
+
+  if (!top3.length) {
+    grid.innerHTML = `<div class="notice">Keine Topics geladen. Prüfe data/topics.json.</div>`;
+  }
+}
+
+function updateClockLine() {
+  const now = new Date();
+  const s = `${pad2(now.getDate())}.${pad2(now.getMonth() + 1)}.${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+  const el = $("clockLine");
+  if (el) el.textContent = s;
+}
+
+function nowLocalStamp() {
+  const d = new Date();
+  return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+let inFlight = false;
+
+async function loadAll() {
+  if (inFlight) return;
+  inFlight = true;
+
+  updateClockLine();
+
+  // AutoRefresh Label (falls vorhanden)
+  const ar = $("autoRefresh");
+  if (ar) ar.textContent = "1 Stunde";
+
+  try {
+    const r = await fetch(`/stocks?ts=${Date.now()}`, { cache: "no-store" });
+    const j = await r.json();
+    const norm = normalizeStocksPayload(j);
+
+    const lu = $("lastUpdate");
+    if (lu) {
+      // Backend asof bevorzugt, sonst lokaler Zeitstempel als sichtbarer Refresh-Beweis
+      const stamp = (norm.asof && String(norm.asof).trim().length)
+        ? String(norm.asof).replace("T", " ").replace("Z", " UTC")
+        : nowLocalStamp();
+      lu.textContent = stamp;
+    }
+
+    renderTiles(norm.items);
+  } catch (e) {
+    const lu = $("lastUpdate");
+    if (lu) lu.textContent = nowLocalStamp();
+    const host = $("tiles");
+    if (host) host.innerHTML = `<div class="notice">Daten nicht geladen.</div>`;
+  }
+
+  try {
+    const r2 = await fetch(`/topics?ts=${Date.now()}`, { cache: "no-store" });
+    const j2 = await r2.json();
+    renderTopics(j2.items || j2 || []);
+  } catch (e) {
+    renderTopics([]);
+  }
+
+  inFlight = false;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const btn = $("refreshBtn");
+  if (btn) btn.addEventListener("click", (e) => { e.preventDefault(); loadAll(); });
+
+  loadAll();
+  setInterval(updateClockLine, 1000);
+
+  // Auto-Refresh Daten: 1 Stunde
+  setInterval(loadAll, 60 * 60 * 1000);
+});
+

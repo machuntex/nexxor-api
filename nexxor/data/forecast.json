@@ -1,0 +1,41 @@
+{
+  "asof": "2026-02-17",
+  "items": [
+    {
+      "symbol": "NDA.DE",
+      "company": "Aurubis",
+      "title": "Prognose 15 Monate: Aurubis",
+      "text": "Teaser: These = Rebound aus Boden + zyklischer Rückenwind. Trigger: Ergebnis-Qualität & Guidance, Kupfer-Spreads, Energie/Logistik. Status: Vorprognose – wird monatlich nachgeführt.",
+      "foot": "Tracking • 15 Monate • Nexxor",
+      "targets": [
+        "Basisszenario: Stabilisierung → Trendwechsel",
+        "Bull: Nachfrage/Spreads besser als erwartet",
+        "Bear: Kosten/GUIDANCE drücken länger"
+      ]
+    },
+    {
+      "symbol": "NDA.DE",
+      "company": "Aurubis",
+      "title": "Was muss passieren, damit es gilt?",
+      "text": "Checkliste: 1) höhere Hochs & höhere Tiefs im Wochenchart, 2) Marge/EBITDA stabilisiert, 3) Inventar/Spreads drehen, 4) keine negativen Sonderfaktoren.",
+      "foot": "Rules • Evidence • Month-by-month",
+      "targets": [
+        "Kriterium A: Trend-Filter erfüllt",
+        "Kriterium B: Fundamentale Bestätigung",
+        "Kriterium C: Risiko-Killer ausgeschlossen"
+      ]
+    },
+    {
+      "symbol": "NDA.DE",
+      "company": "Aurubis",
+      "title": "Risiko-Panel",
+      "text": "Risiken: Energiepreise, Störungen/Outages, Metallpreis-Schwankung, Nachfrageschock, regulatorische Themen. Nexxor-Regel: Wenn Risiko dominiert → Prognose wird herabgestuft.",
+      "foot": "Risk • Conflicts • Guardrails",
+      "targets": [
+        "Stop-Logik: Invalidations-Level definieren",
+        "Update: monatlich mit Fakten",
+        "Konflikte offen markieren"
+      ]
+    }
+  ]
+}

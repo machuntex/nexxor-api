@@ -1,0 +1,684 @@
+// ===== Nexxor main.js (Tiles + Topics + Promo + Forecast Rotator + System-Wide Tile) =====
+const $ = (id) => document.getElementById(id);
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+/* =========================
+   Security / Escaping
+   ========================= */
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function escapeAttr(str) {
+  // für Attribute in double quotes: "..."
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function safeUrl(url) {
+  const u = String(url || "").trim();
+  if (!u) return "#";
+  // allow http(s) only (no javascript:, data:, etc.)
+  if (/^https?:\/\/.+/i.test(u)) return u;
+  return "#";
+}
+
+/* =========================
+   Parsing / Formatting
+   ========================= */
+// robust: akzeptiert Number oder "1.609,00" oder "1609.00" oder "1,609.00" (best-effort)
+function parseNumAny(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+
+  const s0 = String(v).trim();
+  if (!s0 || s0 === "--") return null;
+
+  // Wenn sowohl "," als auch "." vorkommen, versuchen wir eine Heuristik:
+  // - wenn letztes Zeichen nach dem letzten Separator 2-3 digits => likely decimal separator
+  const s = s0;
+
+  const hasComma = s.includes(",");
+  const hasDot = s.includes(".");
+
+  if (hasComma && !hasDot) {
+    // de-DE: "1609,12"
+    const norm = s.replace(/\./g, "").replace(",", ".");
+    const n = Number(norm);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  if (hasDot && !hasComma) {
+    // en-US: "1609.12"
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  if (hasComma && hasDot) {
+    // Heuristik: letzter Separator bestimmt Dezimal
+    const lastComma = s.lastIndexOf(",");
+    const lastDot = s.lastIndexOf(".");
+    const decSepIsComma = lastComma > lastDot;
+
+    if (decSepIsComma) {
+      // "1.609,12" -> 1609.12
+      const norm = s.replace(/\./g, "").replace(",", ".");
+      const n = Number(norm);
+      return Number.isFinite(n) ? n : null;
+    } else {
+      // "1,609.12" -> 1609.12
+      const norm = s.replace(/,/g, "");
+      const n = Number(norm);
+      return Number.isFinite(n) ? n : null;
+    }
+  }
+
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function formatDE(num, decimals = 2) {
+  const n = parseNumAny(num);
+  if (n === null) return "--";
+  return n.toLocaleString("de-DE", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function formatPct(p) {
+  const n = parseNumAny(p);
+  if (n === null) return "--";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2).replace(".", ",")} %`;
+}
+
+/* =========================
+   Currency helpers
+   ========================= */
+function inferCurrencyCode(symbol) {
+  const s = String(symbol || "").toUpperCase();
+  if (s.endsWith(".DE")) return "EUR";
+  if (s.endsWith(".MI") || s.endsWith(".PA")) return "EUR";
+  if (s.endsWith(".HK")) return "HKD";
+  if (s.endsWith(".T"))  return "JPY";
+  if (s.endsWith(".L"))  return "GBP";
+  if (s.endsWith(".OL")) return "NOK";
+  if (s.endsWith(".SA")) return "BRL";
+  return "USD";
+}
+
+function currencyDisplay(code) {
+  const c = String(code || "").toUpperCase();
+  switch (c) {
+    case "EUR": return { prefix: "€",  suffix: "" };
+    case "USD": return { prefix: "$",  suffix: "" };
+    case "GBP": return { prefix: "£",  suffix: "" };
+    case "JPY": return { prefix: "¥",  suffix: "" };
+    case "HKD": return { prefix: "HK$", suffix: "" };
+    case "NOK": return { prefix: "",   suffix: "NOK" };
+    case "BRL": return { prefix: "R$", suffix: "" };
+    default:    return { prefix: "",   suffix: c };
+  }
+}
+
+function formatMoney(num, code) {
+  const n = parseNumAny(num);
+  if (n === null) return "--";
+  const { prefix, suffix } = currencyDisplay(code);
+  const v = formatDE(n);
+  if (prefix) return `${prefix} ${v}`;
+  if (suffix) return `${v} ${suffix}`;
+  return v;
+}
+
+/* =========================
+   Tile visual intensity
+   ========================= */
+function computeAlpha(absPct) {
+  const a = 0.14 + Math.min(absPct, 6) * 0.083;
+  return Math.max(0.14, Math.min(a, 0.64));
+}
+
+function tileBackground(pct) {
+  const n = parseNumAny(pct) ?? 0;
+  const absPct = Math.abs(n);
+  const a = computeAlpha(absPct);
+
+  const green = `rgba(0, 210, 120, ${a})`;
+  const red   = `rgba(255, 70, 70, ${a})`;
+  const base = n >= 0 ? green : red;
+
+  return `linear-gradient(180deg, ${base} 0%, rgba(0,0,0,0.38) 100%)`;
+}
+
+/* =========================
+   Stock normalization
+   ========================= */
+function normalizeStocksPayload(payload) {
+  if (!payload) return { asof: null, items: [] };
+
+  if (Array.isArray(payload.items)) {
+    return { asof: payload.asof || payload.ts || payload.time || null, items: payload.items };
+  }
+  if (Array.isArray(payload)) {
+    return { asof: null, items: payload };
+  }
+
+  const candidate =
+    payload.data ||
+    payload.stocks ||
+    payload.quotes ||
+    payload.result ||
+    payload.payload ||
+    null;
+
+  const obj = candidate && typeof candidate === "object" ? candidate : payload;
+
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    const items = [];
+
+    for (const [symbol, v] of Object.entries(obj)) {
+      if (!v || typeof v !== "object") continue;
+
+      const prev =
+        v.prev ?? v.vortag ?? v.previous ?? v.previousClose ?? v.prevClose ??
+        v.closePrev ?? v.c_prev ?? v.yesterday ?? v.lastClose ?? v.pclose ?? v.prev_close ?? null;
+
+      const curr =
+        v.curr ?? v.aktuell ?? v.current ?? v.last ?? v.price ?? v.c ??
+        v.close ?? v.lastPrice ?? v.ltp ?? null;
+
+      let pct =
+        v.pct ?? v.changePct ?? v.change_pct ?? v.changePercent ?? v.dp ??
+        v.percent ?? v.pctChange ?? v.p_change ?? v.change_percent ?? null;
+
+      const ccy =
+        v.ccy ?? v.currency ?? v.currCode ?? v.unit ?? v.fx ?? "";
+
+      const prevN = parseNumAny(prev);
+      const currN = parseNumAny(curr);
+
+      if ((pct === null || pct === undefined) && prevN !== null && currN !== null && prevN !== 0) {
+        pct = ((currN - prevN) / prevN) * 100;
+      }
+
+      const pctN = parseNumAny(pct);
+
+      items.push({
+        symbol,
+        prev: prevN,
+        curr: currN,
+        pct:  pctN,
+        ccy:  String(ccy || "").trim(),
+      });
+    }
+
+    return { asof: payload.asof || payload.ts || payload.time || null, items };
+  }
+
+  return { asof: payload.asof || null, items: [] };
+}
+
+/* =========================
+   Market summary / system-wide tile
+   ========================= */
+function computeMarketSummary(items) {
+  const arr = Array.isArray(items) ? items : [];
+  const pctVals = arr
+    .map(x => parseNumAny(x.pct))
+    .filter(v => v !== null && Number.isFinite(v));
+
+  const count = pctVals.length;
+  if (!count) return { count: 0, avgPct: 0, up: 0, down: 0 };
+
+  const sum = pctVals.reduce((a, b) => a + b, 0);
+  const avgPct = sum / count;
+
+  const up = pctVals.filter(v => v >= 0).length;
+  const down = count - up;
+
+  return { count, avgPct, up, down };
+}
+
+function buildSystemWideTile(summary) {
+  const pct = parseNumAny(summary.avgPct) ?? 0;
+  const up = pct >= 0;
+
+  const tile = document.createElement("div");
+  tile.className = "system-wide " + (up ? "green" : "red");
+
+  tile.style.backgroundImage = up
+    ? "linear-gradient(180deg, rgba(0,180,90,0.45), rgba(0,0,0,0.45))"
+    : "linear-gradient(180deg, rgba(255,70,70,0.45), rgba(0,0,0,0.45))";
+
+  tile.innerHTML = `
+    <div class="system-wide-title">MARKT-SENTIMENT</div>
+
+    <div class="system-wide-row">
+      <span class="label">Ø Performance</span>
+      <span class="value">${escapeHtml(formatPct(pct))}</span>
+    </div>
+
+    <div class="system-wide-row">
+      <span class="label">Up/Down</span>
+      <span class="value">${escapeHtml(String(summary.up))}/${escapeHtml(String(summary.down))}</span>
+    </div>
+
+    <div class="system-wide-row">
+      <span class="label">Anzahl Werte</span>
+      <span class="value">${escapeHtml(String(summary.count))}</span>
+    </div>
+  `;
+
+  return tile;
+}
+
+/* =========================
+   Prev fallback (FIX: war vorher fehlend)
+   ========================= */
+function computePrevFallback(currN, pct) {
+  const c = parseNumAny(currN);
+  const p = parseNumAny(pct);
+  if (c === null || p === null) return null;
+
+  const factor = 1 + (p / 100);
+  if (!Number.isFinite(factor) || factor === 0) return null;
+
+  return c / factor;
+}
+
+/* =========================
+   Tiles
+   ========================= */
+let LAST_STOCK_ITEMS = [];
+
+function renderTiles(items) {
+  const host = $("tiles");
+  if (!host) return;
+
+  host.innerHTML = "";
+
+  const arr = Array.isArray(items) ? items : [];
+  if (!arr.length) {
+    host.innerHTML = `<div class="notice">Keine Stock-Daten zum Rendern.</div>`;
+    return;
+  }
+
+  const sorted = [...arr].sort((a, b) => (Number(b.pct ?? 0) - Number(a.pct ?? 0)));
+
+  // SYSTEM-KACHEL OBEN
+  const summary = computeMarketSummary(sorted);
+  host.appendChild(buildSystemWideTile(summary));
+
+  // NORMALE TILES
+  for (const it of sorted) {
+    const pct = parseNumAny(it.pct) ?? 0;
+    const up = pct >= 0;
+
+    const code = (it.ccy && String(it.ccy).trim().length)
+      ? String(it.ccy).trim()
+      : inferCurrencyCode(it.symbol);
+
+    const currN = parseNumAny(it.curr);
+    const prevN = parseNumAny(it.prev);
+    const prevResolved = (prevN !== null) ? prevN : computePrevFallback(currN, pct);
+
+    const tile = document.createElement("div");
+    tile.className = "kurs-box";
+    tile.style.backgroundImage = tileBackground(pct);
+
+    const arrow = up ? "▲" : "▼";
+
+    tile.innerHTML = `
+      <div class="ticker">${escapeHtml(String(it.symbol ?? "--"))}</div>
+
+      <div class="kurs-row">
+        <span class="label">Vortag</span>
+        <span class="value">${escapeHtml(formatMoney(prevResolved, code))}</span>
+      </div>
+
+      <div class="kurs-row">
+        <span class="label">Heute</span>
+        <span class="value ${up ? "pct-up" : "pct-down"}">${escapeHtml(formatPct(pct))} <span class="arrow">${arrow}</span></span>
+      </div>
+
+      <div class="kurs-row">
+        <span class="label">Aktuell</span>
+        <span class="value">${escapeHtml(formatMoney(currN, code))}</span>
+      </div>
+    `;
+
+    host.appendChild(tile);
+  }
+}
+
+/* =========================
+   Topics (Top 3) – Nexxor Proof-first
+   Erwartet optional:
+   - status: VERIFIED | UNVERIFIED
+   - conflict: true/false (optional)
+   - sources[]: { name, url, tier, asof }
+   ========================= */
+function renderTopics(items) {
+  const grid = $("topicsGrid");
+  if (!grid) return;
+
+  grid.innerHTML = "";
+  const top3 = (Array.isArray(items) ? items : []).slice(0, 3);
+
+  if (!top3.length) {
+    grid.innerHTML = `<div class="notice">Keine Topics geladen. Prüfe data/topics.json.</div>`;
+    return;
+  }
+
+  for (const t of top3) {
+    const status = String(t.status || "UNVERIFIED").toUpperCase();
+    const isVerified = status === "VERIFIED";
+
+    const conflict = !!t.conflict; // optional
+    const badgeClass = `topic-badge ${isVerified ? "verified" : "unverified"} ${conflict ? "conflict" : ""}`;
+    const badgeText  = isVerified ? "VERIFIED" : "NOT VERIFIED";
+
+    const imgHtml = t.image
+      ? `<img class="topic-image" src="${escapeAttr(safeUrl(t.image))}" alt="topic image" loading="lazy">`
+      : "";
+
+    const bullets = Array.isArray(t.bullets) ? t.bullets : [];
+    const sources = Array.isArray(t.sources) ? t.sources : [];
+
+    const bulletsHtml = bullets.length
+      ? `<ul class="topic-bullets">${bullets.map(b => `<li>${escapeHtml(String(b))}</li>`).join("")}</ul>`
+      : "";
+
+    // Proof-first: Quellen + As-of immer sichtbar, URLs validieren
+    const sourcesHtml = sources.length
+      ? `<div class="topic-sources">${
+          sources.map(s => {
+            const name = (s && s.name) ? String(s.name) : "Quelle";
+            const url  = (s && s.url)  ? safeUrl(String(s.url))  : "#";
+            const tier = (s && s.tier) ? String(s.tier) : "";
+            const asof = (s && s.asof) ? String(s.asof) : "";
+
+            const meta = [
+              tier ? escapeHtml(tier) : "",
+              asof ? escapeHtml(asof) : "",
+            ].filter(Boolean).join(" • ");
+
+            return `<a class="topic-source" href="${escapeAttr(url)}" target="_blank" rel="noopener">
+                      ${escapeHtml(name)}${meta ? ` • ${meta}` : ""}
+                    </a>`;
+          }).join("")
+        }</div>`
+      : `<div class="topic-sources"><span class="topic-source disabled">Keine Quellen angegeben</span></div>`;
+
+    const card = document.createElement("div");
+    card.className = "topic-card";
+
+    card.innerHTML = `
+      <div class="${badgeClass}">
+        <span class="badge-icon"></span>
+        ${badgeText}${conflict ? " • CONFLICT" : ""}
+      </div>
+
+      ${imgHtml}
+
+      <div class="topic-title">${escapeHtml(String(t.title || "—"))}</div>
+      <div class="topic-summary">${escapeHtml(String(t.summary || ""))}</div>
+
+      ${bulletsHtml}
+      ${sourcesHtml}
+    `;
+
+    grid.appendChild(card);
+  }
+}
+
+/* =========================
+   Clock / As-of
+   ========================= */
+function updateClockLine() {
+  const now = new Date();
+  const s = `${pad2(now.getDate())}.${pad2(now.getMonth() + 1)}.${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+  const el = $("clockLine");
+  if (el) el.textContent = s;
+}
+
+function setLastUpdateText(asof) {
+  const lu = $("lastUpdate");
+  if (!lu) return;
+
+  if (!asof) {
+    lu.textContent = "--";
+    return;
+  }
+
+  // ISO "2026-02-18T12:34:56Z" -> "2026-02-18 12:34:56 UTC"
+  const txt = String(asof).replace("T", " ").replace("Z", " UTC");
+  lu.textContent = txt;
+}
+
+/* =========================
+   Loaders
+   ========================= */
+async function loadStocks() {
+  try {
+    const r = await fetch(`/stocks?ts=${Date.now()}`, { cache: "no-store" });
+    const j = await r.json();
+
+    const norm = normalizeStocksPayload(j);
+    setLastUpdateText(norm.asof || "--");
+
+    LAST_STOCK_ITEMS = Array.isArray(norm.items) ? norm.items : [];
+    renderTiles(LAST_STOCK_ITEMS);
+
+    // Forecast kann optional nach Stocks gerendert werden
+    renderForecastRotator(); 
+  } catch (e) {
+    setLastUpdateText(null);
+    const host = $("tiles");
+    if (host) host.innerHTML = `<div class="notice">Daten nicht geladen.</div>`;
+    LAST_STOCK_ITEMS = [];
+    renderForecastRotator(); // zeigt dann Notice
+  }
+}
+
+async function loadTopics() {
+  try {
+    const r2 = await fetch(`/topics?ts=${Date.now()}`, { cache: "no-store" });
+    const j2 = await r2.json();
+    renderTopics(j2.items || j2 || []);
+  } catch (e) {
+    renderTopics([]);
+  }
+}
+
+async function loadAll() {
+  updateClockLine();
+  await Promise.allSettled([loadStocks(), loadTopics()]);
+}
+
+/* =========================
+   PROMO ROTATOR (Nexxor Claim bleibt)
+   ========================= */
+function initPromoBanner() {
+  const titleEl = $("promoTitle");
+  const textEl = $("promoText");
+  const footEl = $("promoFooter");
+  const banner = $("promoBanner");
+  if (!titleEl || !textEl || !footEl || !banner) return;
+
+  const slides = [
+    { title: "Nexxor macht Fakten sicher.", text: "Proof-first statt Meinung. Quellen müssen sichtbar sein.", foot: "Evidence • Transparency • Audit" },
+    { title: "Verified heißt: mehrfach belegt.", text: "VERIFIED erst nach unabhängiger Bestätigung + Konflikt-Markierung.", foot: "Sources • Cross-check • Conflicts" },
+    { title: "Signal statt Lärm.", text: "Was ist passiert, warum relevant, welche Daten stützen es?", foot: "Clarity • Context • Data" },
+    { title: "Quellen sichtbar – sofort.", text: "Keine Blackbox. Jede Karte zeigt Referenzen (inkl. Datum/As-of).", foot: "Citations • As-of • Traceability" },
+    { title: "Ein Dashboard. Ein Standard.", text: "Stocks, Topics, Verifikation – konsistent im Look & Feel.", foot: "Consistency • UX • Trust" }
+  ];
+
+  const FADE_MS = 700;
+  const ROTATE_MS = 13000;
+  let i = 0;
+
+  function applySlide(s) {
+    banner.classList.remove("promo-fade-in");
+    banner.classList.add("promo-fade-out");
+
+    setTimeout(() => {
+      titleEl.textContent = s.title;
+      textEl.textContent = s.text;
+      footEl.textContent = s.foot;
+
+      banner.classList.remove("promo-fade-out");
+      banner.classList.add("promo-fade-in");
+    }, FADE_MS);
+  }
+
+  applySlide(slides[0]);
+
+  setInterval(() => {
+    i = (i + 1) % slides.length;
+    applySlide(slides[i]);
+  }, ROTATE_MS);
+}
+
+/* =========================
+   FORECAST ROTATOR (Frontend-ready)
+   - Erwartet HTML-Host: #forecastHost (div)
+   - Konfiguration via data-attribute:
+       <div id="forecastHost" data-symbols="AAPL,MSFT,NVDA" data-rotate-ms="12000"></div>
+   - Optional später: fetch('/forecast?symbol=...') ergänzen
+   ========================= */
+function buildForecastTileHTML(symbol, companyName) {
+  const it = (LAST_STOCK_ITEMS || []).find(
+    x => String(x.symbol).toUpperCase() === String(symbol).toUpperCase()
+  );
+
+  if (!it) {
+    return `<div class="notice">Keine Kursdaten für ${escapeHtml(String(symbol))} gefunden.</div>`;
+  }
+
+  const pct = parseNumAny(it.pct) ?? 0;
+  const up = pct >= 0;
+
+  const code = (it.ccy && String(it.ccy).trim().length)
+    ? String(it.ccy).trim()
+    : inferCurrencyCode(it.symbol);
+
+  const currN = parseNumAny(it.curr);
+  const prevN = parseNumAny(it.prev);
+  const prevResolved = (prevN !== null) ? prevN : computePrevFallback(currN, pct);
+
+  // Placeholder Forecast – hier später echte Forecast-Daten rein
+  // (Nexxor: immer As-of + Quellen)
+  const forecastAsOf = $("lastUpdate")?.textContent || "--";
+  const forecastVerdict = up ? "Bullish bias (placeholder)" : "Bearish bias (placeholder)";
+
+  return `
+    <div class="forecast-tile" style="background-image:${tileBackground(pct)}">
+      <div class="forecast-head">
+        <div class="ticker">${escapeHtml(String(symbol))}</div>
+        <div class="name">${escapeHtml(String(companyName || ""))}</div>
+      </div>
+
+      <div class="kurs-row"><span class="label">Vortag</span><span class="value">${escapeHtml(formatMoney(prevResolved, code))}</span></div>
+      <div class="kurs-row"><span class="label">Heute</span><span class="value ${up ? "pct-up" : "pct-down"}">${escapeHtml(formatPct(pct))}</span></div>
+      <div class="kurs-row"><span class="label">Aktuell</span><span class="value">${escapeHtml(formatMoney(currN, code))}</span></div>
+
+      <div class="forecast-meta">
+        <div class="forecast-line"><span class="label">Forecast</span><span class="value">${escapeHtml(forecastVerdict)}</span></div>
+        <div class="forecast-line"><span class="label">As-of</span><span class="value">${escapeHtml(String(forecastAsOf))}</span></div>
+        <div class="forecast-line"><span class="label">Sources</span><span class="value">— (noch nicht angebunden)</span></div>
+      </div>
+    </div>
+  `;
+}
+
+let FORECAST_STATE = {
+  symbols: [],
+  rotateMs: 12000,
+  idx: 0,
+  timer: null
+};
+
+function parseSymbolsAttr(host) {
+  const raw = host?.getAttribute("data-symbols") || "";
+  return raw.split(",").map(s => s.trim()).filter(Boolean);
+}
+
+function parseRotateMsAttr(host) {
+  const raw = host?.getAttribute("data-rotate-ms");
+  const n = parseNumAny(raw);
+  return (n && n >= 3000) ? n : 12000;
+}
+
+function renderForecastRotator() {
+  const host = $("forecastHost");
+  if (!host) return;
+
+  const symbols = FORECAST_STATE.symbols.length ? FORECAST_STATE.symbols : parseSymbolsAttr(host);
+  const rotateMs = FORECAST_STATE.rotateMs || parseRotateMsAttr(host);
+
+  FORECAST_STATE.symbols = symbols;
+  FORECAST_STATE.rotateMs = rotateMs;
+
+  if (!symbols.length) {
+    host.innerHTML = `<div class="notice">Forecast: keine Symbole konfiguriert (data-symbols).</div>`;
+    return;
+  }
+
+  const sym = symbols[FORECAST_STATE.idx % symbols.length];
+  host.innerHTML = buildForecastTileHTML(sym, "");
+}
+
+function initForecastRotator() {
+  const host = $("forecastHost");
+  if (!host) return;
+
+  FORECAST_STATE.symbols = parseSymbolsAttr(host);
+  FORECAST_STATE.rotateMs = parseRotateMsAttr(host);
+  FORECAST_STATE.idx = 0;
+
+  renderForecastRotator();
+
+  if (FORECAST_STATE.timer) clearInterval(FORECAST_STATE.timer);
+  FORECAST_STATE.timer = setInterval(() => {
+    FORECAST_STATE.idx = (FORECAST_STATE.idx + 1) % Math.max(FORECAST_STATE.symbols.length, 1);
+    renderForecastRotator();
+  }, FORECAST_STATE.rotateMs);
+}
+
+/* =========================
+   Boot
+   ========================= */
+function boot() {
+  // Clock tick
+  updateClockLine();
+  setInterval(updateClockLine, 1000);
+
+  // Promo
+  initPromoBanner();
+
+  // Forecast rotator init (optional)
+  initForecastRotator();
+
+  // Initial load + refresh
+  loadAll();
+
+  // Stocks/Topics refresh cycle (du kannst das später anpassen)
+  // Nexxor: lieber konsistent & auditierbar als zu oft -> default 20s
+  setInterval(loadAll, 20000);
+}
+
+document.addEventListener("DOMContentLoaded", boot);
+

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexxor Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css?v=1012">
+</head>
+
+<body>
+  <img class="brand-logo" src="/static/nexxor_logo.png" alt="Nexxor Logo">
+
+  <div class="page">
+    <div class="header">
+      <h1>Nexxor – Test Server Vers. 1.4</h1>
+
+      <div class="controls">
+        <button id="refreshBtn">Aktualisieren</button>
+
+        <div class="meta">
+          Auto-Refresh: <strong>24 Stunden</strong><br>
+          Letztes Update: <strong id="lastUpdate">--</strong>
+          <span class="clock" id="clockLine">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3-Spalten Layout -->
+    <div class="layout">
+
+      <!-- LINKS: Promo -->
+      <aside class="promo">
+        <div class="promo-topline">NEXXOR</div>
+
+        <div id="promoBanner" class="promo-card promo-fade-in">
+          <div id="promoTitle" class="promo-title">Lädt…</div>
+          <div id="promoText" class="promo-text">Bitte warten.</div>
+
+          <div class="promo-divider"></div>
+          <div id="promoFooter" class="promo-footer">—</div>
+        </div>
+
+        <div class="promo-hint">
+          <span class="dot"></span>
+          <span>Banner läuft automatisch</span>
+        </div>
+      </aside>
+
+      <!-- MITTE: Inhalt -->
+      <main class="content">
+
+        <!-- MARKT-SENTIMENT (passt zu deinem style.css: kurs-box + system-wide + green/red) -->
+        <div class="kurs-box system-wide green" id="systemPanel">
+          <div class="system-wide-title">MARKT-SENTIMENT</div>
+
+          <div class="system-wide-row">
+            <span class="label">Ø Performance</span>
+            <span class="value" id="sys-perf">--</span>
+          </div>
+
+          <div class="system-wide-row">
+            <span class="label">Up/Down</span>
+            <span class="value" id="sys-updown">--</span>
+          </div>
+
+          <div class="system-wide-row">
+            <span class="label">Anzahl Werte</span>
+            <span class="value" id="sys-count">--</span>
+          </div>
+        </div>
+
+        <!-- Kurs-Kacheln -->
+        <div class="kachel-container" id="tiles">
+          <div class="placeholder">Lade Kurse…</div>
+        </div>
+
+        <!-- Topics -->
+        <section class="topics-panel">
+          <div class="topics-title">Top Themen Wirtschaft – Verifiziert</div>
+          <div class="topics-sub">Proof-first • Quellen sichtbar • Unverified klar markiert • Konflikte transparent</div>
+
+          <div class="topics-grid" id="topicsGrid">
+            <div class="placeholder">Lade Topics…</div>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- RECHTS: Prognose -->
+      <aside class="promo forecast">
+        <div class="promo-topline">PROGNOSE</div>
+
+        <div id="forecastBanner" class="promo-card promo-fade-in">
+          <div id="forecastTitle" class="promo-title">Prognose lädt…</div>
+          <div id="forecastText" class="promo-text">Bitte warten.</div>
+
+          <div id="forecastTileHost" class="forecast-tile-host"></div>
+
+          <div class="promo-divider"></div>
+          <div id="forecastFooter" class="promo-footer">Tracking • 15 Monate • Nexxor</div>
+        </div>
+
+        <div class="promo-hint">
+          <span class="dot"></span>
+          <span>Monatlicher Track</span>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- Cache-Buster: hochsetzen wenn du JS änderst -->
+  <script src="/static/main.js?v=1005"></script>
+</body>
+</html>
+<div class="system-wide-row">
+  <span class="label">Ø Performance (€)</span>
+  <span id="sys-perf-eur" class="value">--</span>
+</div>
+
+<div class="system-wide-row">
+  <span class="label">Top</span>
+  <span id="sys-top" class="value">--</span>
+</div>
+
+<div class="system-wide-row">
+  <span class="label">Flop</span>
+  <span id="sys-flop" class="value">--</span>
+</div>
+

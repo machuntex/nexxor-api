@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "title": "Öl: Geopolitik stützt Preise – Peace-Deals könnten später drücken",
+      "status": "UNVERIFIED",
+      "image": "/static/news/oil.jpg",
+      "summary": "Einordnung unter Vorbehalt: Demo-Inhalt. Status bleibt UNVERIFIED bis ausreichende unabhängige Bestätigung vorliegt.",
+      "bullets": [
+        "Kurzfristig: geopolitische Risiken als Preistreiber",
+        "Szenario: Deeskalation/Deals → potenzieller Preisdruck",
+        "VERIFIED erst nach 2 unabhängigen Quellen (≤24h) + Audit-Pass"
+      ],
+      "sources": [
+        { "name": "Reuters – Oil / geopolitics (Demo)", "url": "#", "tier": "P1", "asof": "2026-02-16" }
+      ]
+    },
+    {
+      "title": "Japan: Wachstum schwächer als erwartet – Implikationen für Yen/Exporte",
+      "status": "UNVERIFIED",
+      "image": "/static/news/japan.jpg",
+      "summary": "Einordnung unter Vorbehalt: Demo-Inhalt. Status bleibt UNVERIFIED bis ausreichend unabhängige Bestätigung vorliegt.",
+      "bullets": [
+        "Wachstum unter Erwartung laut Erstquelle",
+        "Risiko: fragile Erholung / Nachfrageschwäche",
+        "VERIFIED erst nach 2 unabhängigen Quellen (≤24h) + Audit-Pass"
+      ],
+      "sources": [
+        { "name": "Reuters – Japan GDP (Demo)", "url": "#", "tier": "P1", "asof": "2026-02-16" }
+      ]
+    },
+    {
+      "title": "USA: Zinsausblick bleibt datengetrieben – Markt reagiert auf Inflation/Jobs",
+      "status": "VERIFIED",
+      "image": "/static/news/macro.jpg",
+      "summary": "VERIFIED Demo-Beispiel: Dieser Block ist technisch 'VERIFIED' und zeigt das Nexxor-Siegel im Badge. (Die echten Live-Quellen bauen wir als nächsten Schritt automatisiert ein.)",
+      "bullets": [
+        "Kernaussage: Zins-Pfad bleibt abhängig von Inflations- und Arbeitsmarktdaten",
+        "Markt: reagiert primär auf CPI/PCE + Payrolls/Claims",
+        "Nexxor-Regel: VERIFIED, wenn mind. 2 OFFICIAL oder 4 unabhängige Quellen übereinstimmen"
+      ],
+      "sources": [
+        { "name": "Federal Reserve (Official)", "url": "https://www.federalreserve.gov/", "tier": "OFFICIAL", "asof": "2026-02-17" },
+        { "name": "U.S. Bureau of Labor Statistics (Official)", "url": "https://www.bls.gov/", "tier": "OFFICIAL", "asof": "2026-02-17" },
+        { "name": "WSJ / Bloomberg (Demo)", "url": "#", "tier": "P2", "asof": "2026-02-16" },
+        { "name": "Reuters (Demo)", "url": "#", "tier": "P1", "asof": "2026-02-16" }
+      ]
+    }
+  ]
+}

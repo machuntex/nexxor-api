@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexxor – Test Server Vers. 1.4</title>
+
+  <link rel="icon" href="/static/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css?v=1003">
+</head>
+
+<body>
+  <img class="brand-logo" src="/static/logo.png" alt="Nexxor Logo">
+
+  <main class="page">
+    <header class="header">
+      <h1>Nexxor – Test Server Vers. 1.4</h1>
+
+      <div class="controls">
+        <button id="refreshBtn" type="button">Aktualisieren</button>
+
+        <div class="meta">
+          Auto-Refresh: <strong id="autoRefresh">24 Stunden</strong><br>
+          Letztes Update: <strong id="lastUpdate">--</strong><br>
+          <span class="clock" id="clockLine">--</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- KACHELN -->
+    <section id="tiles" class="kachel-container"></section>
+
+    <!-- TOPICS -->
+    <section class="topics-wrap">
+      <div class="topics-panel">
+        <div class="topics-title">Top Themen Wirtschaft – Verifiziert</div>
+        <div class="topics-sub">Proof-first • Quellen sichtbar • Unverified klar markiert • Konflikte transparent</div>
+        <div id="topicsGrid" class="topics-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/main.js?v=1001"></script>
+</body>
+</html>
+
+
+
+1. INDEX
+
+
+// =========================
+// Nexxor – main.js (FULL)
+// Dynamische Tile-Intensität (transparent je nach %)
+// =========================
+
+function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+// Mappt absolute Performance (%) auf Transparenz
+// 0% -> sehr transparent, 8%+ -> deutlich sichtbar
+function alphaFromPct(absPct) {
+  const maxPct = 8.0;
+  const t = clamp(absPct / maxPct, 0, 1);
+
+  // Unterkante / Oberkante für Alpha:
+  // leicht: 0.05..0.03, stark: 0.20..0.12
+  const a1 = 0.06 + (0.22 - 0.06) * t;   // top
+  const a2 = 0.03 + (0.14 - 0.03) * t;   // bottom
+  return { a1, a2 };
+}
+
+function formatNumberDE(n, decimals = 2) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "–";
+  return Number(n).toLocaleString("de-DE", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function formatPctDE(n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "–";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${Number(n).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
+}
+
+function qsAny(selectors) {
+  for (const s of selectors) {
+    const el = document.querySelector(s);
+    if (el) return el;
+  }
+  return null;
+}
+
+function setHeaderMeta(data) {
+  const autoEl = qsAny(["#autoRefresh", ".auto-refresh", ".header-meta .auto", ".top-right .auto"]);
+  const lastEl = qsAny(["#lastUpdate", ".last-update", ".header-meta .last", ".top-right .last"]);
+  const timeEl = qsAny([".timestamp", ".time-accent", "#timestamp"]);
+
+  if (autoEl) autoEl.textContent = "Auto-Refresh: 24 Stunden";
+  if (lastEl) lastEl.textContent = `Letztes Update: ${data?.last_update_time || "–"}`;
+  if (timeEl) timeEl.textContent = data?.last_update_datetime || "";
+}
+
+function createTile(stock) {
+  const box = document.createElement("div");
+  box.className = "kurs-box";
+
+  const pct = Number(stock?.pct_change);
+  const isPos = pct > 0;
+  const isNeg = pct < 0;
+
+  if (isPos) box.classList.add("pos");
+  if (isNeg) box.classList.add("neg");
+  if (!isPos && !isNeg) box.classList.add("neutral");
+
+  // ✅ Dynamische Transparenz setzen
+  const absPct = Math.abs(pct || 0);
+  const { a1, a2 } = alphaFromPct(absPct);
+  box.style.setProperty("--a1", a1.toFixed(3));
+  box.style.setProperty("--a2", a2.toFixed(3));
+
+  const title = document.createElement("div");
+  title.className = "kurs-title";
+  title.textContent = stock.symbol || "—";
+
+  const row1 = document.createElement("div");
+  row1.className = "kurs-row";
+  row1.innerHTML = `<span class="label">Vortag</span><span class="value">${formatNumberDE(stock.prev_close, 2)} ${stock.currency || ""}</span>`;
+
+  const row2 = document.createElement("div");
+  row2.className = "kurs-row";
+  const changeClass = isPos ? "kurs-change pos" : isNeg ? "kurs-change neg" : "kurs-change";
+  row2.innerHTML = `<span class="label">Heute</span><span class="value ${changeClass}">${formatPctDE(pct)}</span>`;
+
+  const row3 = document.createElement("div");
+  row3.className = "kurs-row";
+  row3.innerHTML = `<span class="label">Aktuell</span><span class="value">${formatNumberDE(stock.price, 2)} ${stock.currency || ""}</span>`;
+
+  box.appendChild(title);
+  box.appendChild(row1);
+  box.appendChild(row2);
+  box.appendChild(row3);
+
+  return box;
+}
+
+function renderStocks(stocks) {
+  const container = qsAny(["#stocks-container", ".kachel-container", "#kachel-container"]);
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  // Sortiert nach Performance absteigend (stärkste Gewinner zuerst)
+  const sorted = [...stocks].sort((a, b) => (Number(b.pct_change) || 0) - (Number(a.pct_change) || 0));
+
+  sorted.forEach(s => container.appendChild(createTile(s)));
+}
+
+async function loadStocks() {
+  const resp = await fetch("/stocks", { cache: "no-store" });
+  if (!resp.ok) throw new Error("stocks fetch failed");
+  return await resp.json();
+}
+
+async function refresh() {
+  try {
+    const data = await loadStocks();
+    setHeaderMeta(data);
+
+    if (Array.isArray(data?.stocks)) {
+      renderStocks(data.stocks);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function init() {
+  const btn = qsAny(["#refreshBtn", "#btnRefresh", ".btn-refresh", ".btn"]);
+  if (btn) btn.addEventListener("click", refresh);
+
+  refresh();
+
+  // Auto-Refresh: 24h (86400000 ms)
+  setInterval(refresh, 24 * 60 * 60 * 1000);
+}
+
+document.addEventListener("DOMContentLoaded", init);
+
+
+2.main css
+
+
+
+// ===== Nexxor main.js (Tiles + Currency Fix + Prev Fallback + AutoRefresh 1h) =====
+const $ = (id) => document.getElementById(id);
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+// robust: akzeptiert Number oder "1.609,00" oder "1609.00"
+function parseNumAny(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+
+  const s = String(v).trim();
+  if (!s || s === "--") return null;
+
+  // deutsches Format: "1.609,00" -> "1609.00"
+  if (s.includes(",")) {
+    const norm = s.replace(/\./g, "").replace(",", ".");
+    const n = Number(norm);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function formatDE(num, decimals = 2) {
+  const n = parseNumAny(num);
+  if (n === null) return "--";
+  return n.toLocaleString("de-DE", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function formatPct(p) {
+  const n = parseNumAny(p);
+  if (n === null) return "--";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2).replace(".", ",")} %`;
+}
+
+// ---- Currency helpers ----
+function inferCurrencyCode(symbol) {
+  const s = String(symbol || "").toUpperCase();
+  if (s.endsWith(".DE")) return "EUR";
+  if (s.endsWith(".MI") || s.endsWith(".PA")) return "EUR";
+  if (s.endsWith(".HK")) return "HKD";
+  if (s.endsWith(".T"))  return "JPY";
+  if (s.endsWith(".L"))  return "GBP";
+  if (s.endsWith(".OL")) return "NOK";
+  if (s.endsWith(".SA")) return "BRL";
+  return "USD";
+}
+
+function currencyDisplay(code) {
+  const c = String(code || "").toUpperCase();
+  switch (c) {
+    case "EUR": return { prefix: "€",  suffix: "" };
+    case "USD": return { prefix: "$",  suffix: "" };
+    case "GBP": return { prefix: "£",  suffix: "" };
+    case "JPY": return { prefix: "¥",  suffix: "" };
+    case "HKD": return { prefix: "HK$", suffix: "" };
+    case "NOK": return { prefix: "",   suffix: "NOK" };
+    case "BRL": return { prefix: "R$", suffix: "" };
+    default:    return { prefix: "",   suffix: c };
+  }
+}
+
+function formatMoney(num, code) {
+  const n = parseNumAny(num);
+  if (n === null) return "--";
+  const { prefix, suffix } = currencyDisplay(code);
+  const v = formatDE(n);
+  if (prefix) return `${prefix} ${v}`;
+  if (suffix) return `${v} ${suffix}`;
+  return v;
+}
+
+// ---- VISUAL gradient intensity ----
+function computeAlpha(absPct) {
+  const a = 0.14 + Math.min(absPct, 6) * 0.083;
+  return Math.max(0.14, Math.min(a, 0.64));
+}
+
+function tileBackground(pct) {
+  const n = parseNumAny(pct) ?? 0;
+  const absPct = Math.abs(n);
+  const a = computeAlpha(absPct);
+
+  const green = `rgba(0, 210, 120, ${a})`;
+  const red   = `rgba(255, 70, 70, ${a})`;
+  const base = n >= 0 ? green : red;
+
+  return `linear-gradient(180deg, ${base} 0%, rgba(0,0,0,0.38) 100%)`;
+}
+
+/**
+ * Normalize /stocks JSON -> { asof: string|null, items: [{symbol, prev, curr, pct, ccy}] }
+ */
+function normalizeStocksPayload(payload) {
+  if (!payload) return { asof: null, items: [] };
+
+  // bevorzugt: {asof, items:[...]}
+  if (Array.isArray(payload.items)) {
+    return { asof: payload.asof || payload.ts || payload.time || null, items: payload.items };
+  }
+
+  // falls direkt array
+  if (Array.isArray(payload)) {
+    return { asof: null, items: payload };
+  }
+
+  const candidate =
+    payload.data ||
+    payload.stocks ||
+    payload.quotes ||
+    payload.result ||
+    payload.payload ||
+    null;
+
+  const obj = candidate && typeof candidate === "object" ? candidate : payload;
+
+  // dict {SYM: {...}}
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    const items = [];
+
+    for (const [symbol, v] of Object.entries(obj)) {
+      if (!v || typeof v !== "object") continue;
+
+      const prev =
+        v.prev ?? v.vortag ?? v.previous ?? v.previousClose ?? v.prevClose ??
+        v.closePrev ?? v.c_prev ?? v.yesterday ?? v.lastClose ?? v.pclose ?? v.prev_close ?? null;
+
+      const curr =
+        v.curr ?? v.aktuell ?? v.current ?? v.last ?? v.price ?? v.c ??
+        v.close ?? v.lastPrice ?? v.ltp ?? null;
+
+      let pct =
+        v.pct ?? v.changePct ?? v.change_pct ?? v.changePercent ?? v.dp ??
+        v.percent ?? v.pctChange ?? v.p_change ?? v.change_percent ?? null;
+
+      const ccy =
+        v.ccy ?? v.currency ?? v.currCode ?? v.unit ?? v.fx ?? "";
+
+      const prevN = parseNumAny(prev);
+      const currN = parseNumAny(curr);
+
+      if ((pct === null || pct === undefined) && prevN !== null && currN !== null && prevN !== 0) {
+        pct = ((currN - prevN) / prevN) * 100;
+      }
+
+      const pctN = parseNumAny(pct);
+
+      items.push({
+        symbol,
+        prev: prevN,
+        curr: currN,
+        pct:  pctN,
+        ccy:  String(ccy || "").trim(),
+      });
+    }
+
+    return { asof: payload.asof || payload.ts || payload.time || null, items };
+  }
+
+  return { asof: payload.asof || null, items: [] };
+}
+
+// Vortag-Fallback aus curr + pct
+function computePrevFallback(curr, pct) {
+  const c = parseNumAny(curr);
+  const p = parseNumAny(pct);
+  if (c === null || p === null) return null;
+
+  const factor = 1 + (p / 100);
+  if (!Number.isFinite(factor) || factor === 0) return null;
+
+  return c / factor;
+}
+
+function renderTiles(items) {
+  const host = $("tiles");
+  if (!host) return;
+
+  host.innerHTML = "";
+
+  const arr = Array.isArray(items) ? items : [];
+  if (!arr.length) {
+    host.innerHTML = `<div class="notice">Keine Stock-Daten zum Rendern.</div>`;
+    return;
+  }
+
+  // Sort by performance (desc) – null pct -> 0
+  const sorted = [...arr].sort((a, b) => (Number(b.pct ?? 0) - Number(a.pct ?? 0)));
+
+  for (const it of sorted) {
+    const pct = parseNumAny(it.pct) ?? 0;
+    const up = pct >= 0;
+
+    const code = (it.ccy && String(it.ccy).trim().length)
+      ? String(it.ccy).trim()
+      : inferCurrencyCode(it.symbol);
+
+    const currN = parseNumAny(it.curr);
+    const prevN = parseNumAny(it.prev);
+
+    const prevResolved = (prevN !== null) ? prevN : computePrevFallback(currN, pct);
+
+    const tile = document.createElement("div");
+    tile.className = "kurs-box";
+    tile.style.backgroundImage = tileBackground(pct);
+
+    const arrow = up ? "▲" : "▼";
+
+    tile.innerHTML = `
+      <div class="ticker">${it.symbol ?? "--"}</div>
+
+      <div class="kurs-row">
+        <span class="label">Vortag</span>
+        <span class="value">${formatMoney(prevResolved, code)}</span>
+      </div>
+
+      <div class="kurs-row">
+        <span class="label">Heute</span>
+        <span class="value ${up ? "pct-up" : "pct-down"}">${formatPct(pct)} <span class="arrow">${arrow}</span></span>
+      </div>
+
+      <div class="kurs-row">
+        <span class="label">Aktuell</span>
+        <span class="value">${formatMoney(currN, code)}</span>
+      </div>
+    `;
+
+    host.appendChild(tile);
+  }
+}
+
+// Topics wie gehabt
+function renderTopics(items) {
+  const grid = $("topicsGrid");
+  if (!grid) return;
+
+  grid.innerHTML = "";
+  const top3 = (items || []).slice(0, 3);
+
+  for (const t of top3) {
+    const status = (t.status || "UNVERIFIED").toUpperCase();
+    const isVerified = status === "VERIFIED";
+    const badgeClass = isVerified ? "badge verified" : "badge unverified";
+    const img = t.image ? `<img class="topic-image" src="${t.image}" alt="topic image">` : "";
+
+    const bullets = Array.isArray(t.bullets) ? t.bullets : [];
+    const sources = Array.isArray(t.sources) ? t.sources : [];
+
+    const bulletsHtml = bullets.length
+      ? `<ul class="topic-bullets">${bullets.map(b => `<li>${b}</li>`).join("")}</ul>`
+      : "";
+
+    const sourcesHtml = sources.length
+      ? `<div class="topic-sources">${sources.map(s => {
+          const name = s.name || "Quelle";
+          const url = s.url || "#";
+          const tier = s.tier || "";
+          const asof = s.asof || "";
+          return `<a class="topic-source" href="${url}" target="_blank" rel="noopener">${name}${tier ? ` • ${tier}` : ""}${asof ? ` • ${asof}` : ""}</a>`;
+        }).join("")}</div>`
+      : "";
+
+    const card = document.createElement("div");
+    card.className = "topic-card";
+    card.innerHTML = `
+      <div class="topic-head">
+        <div class="topic-title">${t.title || "—"}</div>
+        <div class="${badgeClass}">${isVerified ? "VERIFIED" : "NOCH NICHT VERIFIED"}</div>
+      </div>
+      ${img}
+      <div class="topic-summary">${t.summary || ""}</div>
+      ${bulletsHtml}
+      ${sourcesHtml}
+    `;
+    grid.appendChild(card);
+  }
+
+  if (!top3.length) {
+    grid.innerHTML = `<div class="notice">Keine Topics geladen. Prüfe data/topics.json.</div>`;
+  }
+}
+
+function updateClockLine() {
+  const now = new Date();
+  const s = `${pad2(now.getDate())}.${pad2(now.getMonth() + 1)}.${now.getFullYear()} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+  const el = $("clockLine");
+  if (el) el.textContent = s;
+}
+
+function nowLocalStamp() {
+  const d = new Date();
+  return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+let inFlight = false;
+
+async function loadAll() {
+  if (inFlight) return;
+  inFlight = true;
+
+  updateClockLine();
+
+  // AutoRefresh Label (falls vorhanden)
+  const ar = $("autoRefresh");
+  if (ar) ar.textContent = "1 Stunde";
+
+  try {
+    const r = await fetch(`/stocks?ts=${Date.now()}`, { cache: "no-store" });
+    const j = await r.json();
+    const norm = normalizeStocksPayload(j);
+
+    const lu = $("lastUpdate");
+    if (lu) {
+      // Backend asof bevorzugt, sonst lokaler Zeitstempel als sichtbarer Refresh-Beweis
+      const stamp = (norm.asof && String(norm.asof).trim().length)
+        ? String(norm.asof).replace("T", " ").replace("Z", " UTC")
+        : nowLocalStamp();
+      lu.textContent = stamp;
+    }
+
+    renderTiles(norm.items);
+  } catch (e) {
+    const lu = $("lastUpdate");
+    if (lu) lu.textContent = nowLocalStamp();
+    const host = $("tiles");
+    if (host) host.innerHTML = `<div class="notice">Daten nicht geladen.</div>`;
+  }
+
+  try {
+    const r2 = await fetch(`/topics?ts=${Date.now()}`, { cache: "no-store" });
+    const j2 = await r2.json();
+    renderTopics(j2.items || j2 || []);
+  } catch (e) {
+    renderTopics([]);
+  }
+
+  inFlight = false;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const btn = $("refreshBtn");
+  if (btn) btn.addEventListener("click", (e) => { e.preventDefault(); loadAll(); });
+
+  loadAll();
+  setInterval(updateClockLine, 1000);
+
+  // Auto-Refresh Daten: 1 Stunde
+  setInterval(loadAll, 60 * 60 * 1000);
+});
+
+
+
+3. main js
+
+
+# main.py
+import json
+from pathlib import Path
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from data_providers.finnhub import get_finnhub_stock
+from data_providers.yahoo import get_yahoo_stock
+from data_providers.advanced import get_advanced_stock
+
+app = FastAPI()
+
+# --- robust paths (egal von wo du startest) ---
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+TEMPLATES_DIR = BASE_DIR / "templates"
+TOPICS_FILE = BASE_DIR / "data" / "topics.json"
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+# Watchlist (hier fügst du neue Aktien hinzu)
+STOCKS = [
+    "AMZN", "RHM.DE", "NDA.DE", "PETR3.SA", "0ZQ.F",
+    "2628.HK", "BNOR.OL", "8411.T", "CM", "MSFT",
+    "FXPO.L", "GKP.L", "FCX",
+    "6146.T", "HON", "ALB", "SCCO" , "ENEL.MI", "BOL.ST", "LDO.MI", "BNTX", "R3NK.DE", "PAAS", "1211.HK", "AEM", "TCPC",
+]
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
+
+
+@app.get("/stocks", response_class=JSONResponse)
+def stocks():
+    """
+    Liefert ein Format, das dein main.js sauber und stabil rendern kann:
+    {
+      "asof": "2026-02-17T12:34:56Z",
+      "items": [
+         {"symbol":"AMZN","curr":198.7,"prev":199.6,"pct":-0.40,"ccy":""},
+         ...
+      ]
+    }
+    """
+    items = []
+
+    for symbol in STOCKS:
+        f = get_finnhub_stock(symbol)
+        y = get_yahoo_stock(symbol)
+        a = get_advanced_stock(symbol)
+
+        # Priorität: Yahoo -> Finnhub -> Advanced
+        base = y or f or a or {}
+
+        price = base.get("price")
+        prev_close = (
+            base.get("prev_close")
+            or base.get("previous_close")
+            or base.get("prevClose")
+            or base.get("previousClose")
+        )
+
+        pct = None
+        if price is not None and prev_close not in (None, 0):
+            try:
+                pct = ((float(price) - float(prev_close)) / float(prev_close)) * 100.0
+            except Exception:
+                pct = None
+
+        items.append({
+            "symbol": symbol,
+            "curr": price,
+            "prev": prev_close,
+            "pct": pct,
+            "ccy": base.get("currency", "") or base.get("ccy", "") or "",
+            "raw": {"finnhub": f, "yahoo": y, "advanced": a},
+        })
+
+    asof = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"asof": asof, "items": items}
+
+
+@app.get("/topics", response_class=JSONResponse)
+def topics():
+    if not TOPICS_FILE.exists():
+        raise HTTPException(status_code=404, detail=f"topics.json not found: {TOPICS_FILE}")
+
+    try:
+        with TOPICS_FILE.open("r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"topics.json invalid: {e}")
+
+
+
+4. main py
+
+
+
+[
+  {
+    "title": "Öl: Geopolitik stützt Preise – Peace-Deals könnten später drücken",
+    "status": "UNVERIFIED",
+    "summary": "Einordnung unter Vorbehalt: Erste Quelle berichtet, dass geopolitische Risiken die Ölpreise kurzfristig stützen; bei Fortschritten in Konflikten könnten Preise später wieder nachgeben. Status bleibt pending bis zweite unabhängige Quelle ergänzt ist.",
+    "bullets": [
+      "Kurzfristig: geopolitische Risiken als Preistreiber",
+      "Szenario: Deeskalation/Deals → potenzieller Preisdruck",
+      "VERIFIED erst nach 2 unabhängigen Quellen (≤24h) + Audit-Pass"
+    ],
+    "sources": [
+      {
+        "name": "Reuters – Oil / geopolitics (Demo)",
+        "url": "https://www.reuters.com/",
+        "tier": "P1",
+        "asof": "2026-02-16"
+      }
+    ],
+    "image": "/static/news/oil.jpg"
+  },
+  {
+    "title": "Japan: Wachstum schwächer als erwartet – Implikationen für Yen/Exporte",
+    "status": "UNVERIFIED",
+    "summary": "Einordnung unter Vorbehalt: Erste Quelle berichtet schwächeres Wachstum und mögliche Folgewirkungen für Yen, BoJ-Erwartungen und Exportwerte. Status pending bis zweite unabhängige Quelle bestätigt.",
+    "bullets": [
+      "Wachstum unter Erwartung laut Erstquelle",
+      "Risiko: fragile Erholung / Nachfrageschwäche",
+      "VERIFIED erst nach 2 unabhängigen Quellen (≤24h) + Audit-Pass"
+    ],
+    "sources": [
+      {
+        "name": "Reuters – Japan GDP (Demo)",
+        "url": "https://www.reuters.com/",
+        "tier": "P1",
+        "asof": "2026-02-16"
+      }
+    ],
+    "image": "/static/news/japan.jpg"
+  },
+  {
+    "title": "USA: Zinsausblick bleibt Daten-getrieben – Markt reagiert auf Inflation/Jobs",
+    "status": "UNVERIFIED",
+    "summary": "Einordnung unter Vorbehalt: Markt bleibt auf Inflations- und Arbeitsmarktdaten fokussiert; daraus leitet sich kurzfristig die Zinsfantasie ab. Status pending bis zweite Quelle ergänzt ist.",
+    "bullets": [
+      "Treiber: Inflation + Arbeitsmarkt",
+      "Auswirkung: Rate-Cut/Rate-Hold Erwartungen",
+      "VERIFIED erst nach 2 unabhängigen Quellen (≤24h) + Audit-Pass"
+    ],
+    "sources": [
+      {
+        "name": "WSJ / Bloomberg (Demo)",
+        "url": "https://www.wsj.com/",
+        "tier": "P2",
+        "asof": "2026-02-16"
+      }
+    ],
+    "image": "/static/news/macro.jpg"
+  }
+]
+
+
+5. Topics
+
+:root{
+  --gold:#d4af37;
+  --cyan:#00e5ff;
+  --text:#ffffff;
+  --muted: rgba(255,255,255,.70);
+  --shadow: 0 10px 30px rgba(0,0,0,.55);
+  --radius: 14px;
+}
+
+*{ box-sizing:border-box; }
+
+body{
+  margin:0;
+  color:var(--text);
+  font-family: Arial, sans-serif;
+  background:
+    radial-gradient(1000px 700px at 15% 10%, rgba(212,175,55,.18), transparent 55%),
+    radial-gradient(1000px 700px at 85% 10%, rgba(0,229,255,.12), transparent 55%),
+    radial-gradient(800px 600px at 50% 85%, rgba(255,255,255,.06), transparent 60%),
+    linear-gradient(180deg, #000 0%, #050505 100%);
+  overflow-x:hidden;
+}
+
+.brand-logo{
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  width: 210px;
+  height: auto;
+  z-index: 5;
+  opacity: .95;
+  filter: drop-shadow(0 10px 18px rgba(0,0,0,.55));
+  border-radius: 10px;
+}
+
+.page{
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 22px 0 60px;
+}
+
+.header{
+  text-align:center;
+  padding-top: 22px;
+}
+
+.header h1{
+  margin: 14px 0 10px;
+  font-size: 44px;
+  letter-spacing: .5px;
+  font-weight: 800;
+  color: rgba(255,255,255,.60);
+  text-shadow: 0 10px 28px rgba(0,0,0,.65);
+}
+
+.controls{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+#refreshBtn{
+  border:2px solid var(--gold);
+  background: rgba(0,0,0,.55);
+  color: #fff;
+  padding: 8px 18px;
+  border-radius: 10px;
+  cursor:pointer;
+  font-weight: 800;
+}
+
+.meta{
+  line-height: 1.25;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.meta strong{
+  color: rgba(255,255,255,.85);
+  font-weight: 800;
+}
+
+.meta .clock{
+  display:block;
+  margin-top: 4px;
+  font-weight: 900;
+  color: var(--cyan);
+}
+
+/* ========= TILES GRID / FLEX ========= */
+.kachel-container{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap: 14px 14px;     /* etwas kompakter */
+  margin: 22px auto 26px;
+  min-height: 40px;
+}
+
+/* Tile */
+.kurs-box{
+  width: 210px;
+  min-height: 110px; /* kompakter */
+  padding: 10px 12px; /* kompakter */
+  border: 2px solid var(--gold);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  background: rgba(0,0,0,.55);
+  overflow:hidden;
+  position:relative;
+}
+
+/* WICHTIG: dein JS nutzt .ticker, nicht .sym -> beides unterstützen */
+.kurs-box .sym,
+.kurs-box .ticker{
+  font-size: 22px;
+  font-weight: 900;
+  margin-bottom: 6px;
+}
+
+/* Zeilen kompakter: weniger Abstand */
+.kurs-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  margin: 2px 0;       /* vorher 4px */
+  font-size: 13px;     /* minimal kleiner */
+  color: rgba(255,255,255,.88);
+}
+
+.kurs-row .label{
+  color: rgba(255,255,255,.70);
+  font-weight: 700;
+}
+
+.kurs-row .value{
+  font-weight: 900;
+}
+
+.pct-up{ color: #7CFFB8; }
+.pct-down{ color: #FF7B7B; }
+
+.kurs-box::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background: radial-gradient(260px 160px at 30% 15%, rgba(255,255,255,.10), transparent 60%);
+  pointer-events:none;
+}
+
+/* ========= TOPICS ========= */
+.topics-panel{
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  padding: 16px 18px 18px;
+  box-shadow: var(--shadow);
+  background: rgba(0,0,0,.55);
+}
+
+.topics-title{
+  text-align:center;
+  margin: 6px 0 6px;
+  font-weight: 900;
+  font-size: 28px;
+  color: rgba(255,255,255,.82);
+}
+
+.topics-sub{
+  text-align:center;
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: rgba(255,255,255,.65);
+}
+
+.topics-grid{
+  display:grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.topic-card{
+  border: 1px solid rgba(212,175,55,.75);
+  border-radius: 14px;
+  padding: 12px;
+  background: rgba(0,0,0,.55);
+  box-shadow: 0 8px 22px rgba(0,0,0,.45);
+}
+
+.topic-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.topic-title{
+  font-weight: 900;
+  font-size: 14px;
+  color: rgba(255,255,255,.92);
+}
+
+.badge{
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.25);
+  white-space: nowrap;
+}
+
+.badge.verified{
+  background: rgba(0,200,110,.20);
+  border-color: rgba(0,200,110,.55);
+  color: #baffdf;
+}
+
+.badge.unverified{
+  background: rgba(255,60,60,.16);
+  border-color: rgba(255,60,60,.48);
+  color: #ffd3d3;
+}
+
+/* WICHTIG: dein JS nutzt .topic-image, nicht .topic-img -> beides unterstützen */
+.topic-img,
+.topic-image{
+  width: 100%;
+  height: auto;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin: 6px 0 8px;
+}
+
+.topic-summary{
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(255,255,255,.78);
+  margin: 0 0 8px;
+}
+
+.topic-bullets{
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: rgba(255,255,255,.75);
+  font-size: 12px;
+}
+
+.topic-sources{
+  margin-top: 10px;
+  border-top: 1px dashed rgba(255,255,255,.18);
+  padding-top: 8px;
+  display:flex;
+  flex-direction:column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.topic-sources a{
+  color: var(--cyan);
+  text-decoration:none;
+  font-weight: 800;
+}
+
+.placeholder{
+  border: 1px dashed rgba(255,255,255,.25);
+  border-radius: 12px;
+  padding: 12px;
+  color: rgba(255,255,255,.80);
+  font-size: 13px;
+}
+
+@media (max-width: 980px){
+  .topics-grid{ grid-template-columns: 1fr; }
+  .brand-logo{ width: 180px; }
+  .header h1{ font-size: 34px; }
+  .kurs-box{ width: 100%; max-width: 420px; } /* Handy: untereinander OK */
+
+
+6.style css
+
+
+
+
+
+

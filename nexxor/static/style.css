@@ -1,0 +1,651 @@
+/* =========================
+   Nexxor Dashboard — style.css (REPAIRED / CLEAN)
+   - Duplikate entfernt
+   - SystemPanel sauber gestylt (green/red sichtbar)
+   - Up/Down Split Farben + sys-pos/sys-neg bleiben
+   ========================= */
+
+/* --- Base / Reset --- */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+
+body{
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #ffffff;
+
+  background:
+    radial-gradient(1200px 800px at 12% 12%, rgba(212,175,55,0.18) 0%, rgba(0,0,0,0) 55%),
+    radial-gradient(1200px 800px at 88% 18%, rgba(0,229,255,0.10) 0%, rgba(0,0,0,0) 55%),
+    linear-gradient(180deg, #000000 0%, #05080a 45%, #000000 100%);
+}
+
+/* --- Logo (oben links) --- */
+.brand-logo{
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  height: 72px;
+  width: auto;
+  border-radius: 10px;
+  box-shadow: 0 10px 35px rgba(0,0,0,0.55);
+}
+
+/* --- Page Container --- */
+.page{
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 18px 22px 28px 22px;
+}
+
+/* --- Header --- */
+.header{
+  text-align: center;
+  margin-top: 18px;
+  margin-bottom: 18px;
+}
+
+.header h1{
+  margin: 10px 0 12px 0;
+  font-size: 54px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: rgba(255,255,255,0.72);
+  text-shadow: 0 10px 26px rgba(0,0,0,0.75);
+}
+
+.controls{
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+#refreshBtn{
+  cursor: pointer;
+  padding: 10px 18px;
+  font-weight: 800;
+  font-size: 16px;
+
+  color: #ffffff;
+  background: rgba(0,0,0,0.35);
+
+  border: 2px solid #d4af37;
+  border-radius: 10px;
+
+  box-shadow: 0 10px 24px rgba(0,0,0,0.55);
+}
+
+#refreshBtn:hover{
+  background: rgba(212,175,55,0.10);
+}
+
+.meta{
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgba(255,255,255,0.70);
+}
+.meta strong{ color: #ffffff; }
+
+.clock{
+  display: block;
+  margin-top: 4px;
+  color: #00e5ff;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* =========================
+   3-Spalten Layout (Promo | Content | Forecast)
+   ========================= */
+.layout{
+  display: grid;
+  grid-template-columns: 360px 1fr 360px;
+  gap: 22px;
+  align-items: start;
+}
+
+/* --- Promo / Forecast (links + rechts) --- */
+.promo{ width: 100%; }
+
+.promo-topline{
+  text-align: center;
+  font-weight: 900;
+  letter-spacing: 0.28em;
+  font-size: 13px;
+  color: rgba(255,255,255,0.65);
+  margin: 6px 0 10px 0;
+}
+
+.promo-card{
+  border: 2px solid #d4af37;
+  border-radius: 16px;
+  padding: 16px 16px 14px 16px;
+
+  background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.55) 100%);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.65);
+}
+
+.promo-title{
+  font-size: 34px;
+  font-weight: 900;
+  margin: 0 0 10px 0;
+  color: rgba(255,255,255,0.92);
+  text-shadow: 0 10px 24px rgba(0,0,0,0.75);
+}
+
+.promo-text{
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0 0 12px 0;
+  color: rgba(255,255,255,0.72);
+}
+
+.promo-divider{
+  height: 1px;
+  background: rgba(212,175,55,0.35);
+  margin: 14px 0 12px 0;
+}
+
+.promo-footer{
+  font-weight: 900;
+  color: #00e5ff;
+  letter-spacing: 0.04em;
+  font-size: 14px;
+}
+
+.promo-hint{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+  color: rgba(255,255,255,0.55);
+  font-size: 14px;
+}
+
+.promo-hint .dot{
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(0,210,120,0.85);
+  box-shadow: 0 0 14px rgba(0,210,120,0.45);
+}
+
+/* Fade Animations */
+.promo-fade-in{ animation: fadeIn 0.7s ease both; }
+.promo-fade-out{ animation: fadeOut 0.7s ease both; }
+
+@keyframes fadeIn{
+  from { opacity: 0.0; transform: translateY(6px); }
+  to   { opacity: 1.0; transform: translateY(0); }
+}
+@keyframes fadeOut{
+  from { opacity: 1.0; transform: translateY(0); }
+  to   { opacity: 0.0; transform: translateY(-6px); }
+}
+
+/* =========================
+   Content (Mitte)
+   ========================= */
+.content{ width: 100%; }
+
+/* =========================
+   Tiles Grid
+   ========================= */
+.kachel-container{
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 18px;
+  align-content: start;
+}
+
+.kurs-box{
+  width: 100%;
+  padding: 12px 14px;
+
+  border: 2px solid #d4af37;
+  border-radius: 12px;
+
+  background: linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.55) 100%);
+  box-shadow: 0 14px 30px rgba(0,0,0,0.55);
+
+  line-height: 1.25;
+}
+
+.ticker{
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  margin-bottom: 10px;
+  color: rgba(255,255,255,0.92);
+}
+
+.kurs-row{
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 4px 0;
+}
+
+.label{
+  color: rgba(255,255,255,0.65);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.value{
+  font-weight: 900;
+  font-size: 15px;
+  color: rgba(255,255,255,0.92);
+}
+
+.pct-up{ color: rgba(0, 255, 170, 0.95); }
+.pct-down{ color: rgba(255, 110, 110, 0.95); }
+
+.arrow{ margin-left: 6px; font-weight: 900; }
+
+/* =========================
+   System-wide MARKT-SENTIMENT
+   (HTML: <div class="kurs-box system-wide green|red" id="systemPanel">)
+   ========================= */
+.kurs-box.system-wide{
+  /* Hinweis: grid-column wirkt nur, wenn dieses Element IN einem Grid liegt.
+     Da dein SystemPanel aktuell über .kachel-container steht, lassen wir es neutral. */
+  padding: 12px 16px;
+  background-color: rgba(0,0,0,0.45);
+}
+
+/* Akzent: sichtbar machen (Border + Glow) */
+.system-wide.green{
+  border-color: rgba(0, 255, 170, 0.55);
+  box-shadow:
+    0 14px 30px rgba(0,0,0,0.55),
+    0 0 18px rgba(0,255,170,0.18);
+}
+.system-wide.red{
+  border-color: rgba(255, 70, 70, 0.55);
+  box-shadow:
+    0 14px 30px rgba(0,0,0,0.55),
+    0 0 18px rgba(255,70,70,0.18);
+}
+
+.system-wide-title{
+  font-weight: 900;
+  letter-spacing: 0.10em;
+  font-size: 14px;
+  margin-bottom: 10px;
+  color: rgba(255,255,255,0.90);
+}
+
+.system-wide-row{
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0;
+}
+
+/* SystemPanel: Euro-Performance + Top/Flop */
+#sys-perf-eur.sys-pos { color: #00e676; }
+#sys-perf-eur.sys-neg { color: #ff5252; }
+
+#sys-top {
+  color: #00e676;
+  text-shadow: 0 0 10px rgba(0,230,118,.25);
+  font-weight: 900;
+}
+
+#sys-flop {
+  color: #ff5252;
+  text-shadow: 0 0 10px rgba(255,82,82,.25);
+  font-weight: 900;
+}
+
+
+/* =========================
+   Topics Panel
+   ========================= */
+.topics-panel{
+  margin-top: 18px;
+  border: 2px solid rgba(212,175,55,0.55);
+  border-radius: 16px;
+  padding: 14px 16px 16px 16px;
+
+  background: linear-gradient(180deg, rgba(0,0,0,0.20) 0%, rgba(0,0,0,0.55) 100%);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.65);
+}
+
+.topics-title{
+  font-size: 22px;
+  font-weight: 900;
+  margin-bottom: 4px;
+  color: rgba(255,255,255,0.88);
+}
+
+.topics-sub{
+  font-size: 13px;
+  color: rgba(255,255,255,0.60);
+  margin-bottom: 14px;
+}
+
+.topics-grid{
+  display: grid;
+  grid-template-columns: repeat(3, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.topic-card{
+  border: 1px solid rgba(212,175,55,0.45);
+  border-radius: 14px;
+  padding: 12px;
+
+  background: rgba(0,0,0,0.35);
+  box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+}
+
+.topic-image{
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 10px 0;
+  border: 1px solid rgba(255,255,255,0.08);
+  display: block;
+}
+
+.topic-title{
+  font-weight: 900;
+  font-size: 16px;
+  margin: 6px 0 6px 0;
+  color: rgba(255,255,255,0.92);
+}
+
+.topic-summary{
+  font-size: 13px;
+  line-height: 1.35;
+  color: rgba(255,255,255,0.72);
+  margin-bottom: 10px;
+}
+
+/* Bullets + Sources */
+.topic-bullets{
+  margin: 0 0 10px 18px;
+  padding: 0;
+  color: rgba(255,255,255,0.72);
+  font-size: 13px;
+}
+.topic-bullets li{ margin: 4px 0; }
+
+.topic-sources{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.topic-source{
+  display: inline-block;
+  font-size: 12px;
+  color: rgba(0,229,255,0.92);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(0,229,255,0.25);
+  padding-bottom: 2px;
+}
+.topic-source:hover{ border-bottom-color: rgba(0,229,255,0.55); }
+
+.topic-source.disabled{
+  color: rgba(255,255,255,0.45);
+  border-bottom: none;
+}
+
+/* =========================
+   TOPIC BADGE (SINGLE SOURCE OF TRUTH)
+   ========================= */
+.topic-badge{
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 8px 12px;
+  border-radius: 999px;
+
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+
+  overflow: visible; /* Glow nicht abschneiden */
+}
+
+/* ICON */
+.topic-badge .badge-icon{
+  display: inline-block;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+
+  background-image: url("/static/topics/nexxor_shield.png");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 24px 24px;
+  filter: drop-shadow(0 0 1px rgba(0,0,0,0.55));
+}
+
+/* VERIFIED */
+.topic-badge.verified{
+  color: rgba(200,255,235,0.98);
+  background: linear-gradient(180deg, rgba(0,255,170,0.40) 0%, rgba(0,120,70,0.22) 100%);
+  border: 1px solid rgba(0,255,170,0.70);
+  box-shadow:
+    0 0 0 1px rgba(0,255,170,0.25),
+    0 0 18px rgba(0,255,170,0.55),
+    0 0 40px rgba(0,255,170,0.22);
+}
+.topic-badge.verified .badge-icon{
+  filter:
+    drop-shadow(0 0 2px rgba(0,255,170,0.55))
+    drop-shadow(0 0 8px rgba(0,255,170,0.30));
+}
+
+/* NOT VERIFIED */
+.topic-badge.unverified{
+  color: rgba(255,220,220,0.98);
+  background: linear-gradient(180deg, rgba(255,70,70,0.40) 0%, rgba(120,0,0,0.22) 100%);
+  border: 1px solid rgba(255,70,70,0.75);
+  box-shadow:
+    0 0 0 1px rgba(255,70,70,0.25),
+    0 0 18px rgba(255,70,70,0.55),
+    0 0 40px rgba(255,70,70,0.22);
+}
+.topic-badge.unverified .badge-icon{
+  filter:
+    drop-shadow(0 0 2px rgba(255,70,70,0.55))
+    drop-shadow(0 0 8px rgba(255,70,70,0.30));
+}
+
+/* =========================
+   Forecast Tile (rechte Spalte)
+   ========================= */
+.forecast-tile-host{ margin-top: 10px; }
+
+.forecast-tile{
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+}
+
+.forecast-head{ margin-bottom: 10px; }
+.forecast-head .ticker{ margin: 0 0 4px 0; font-size: 18px; }
+.forecast-head .name{
+  font-size: 13px;
+  color: rgba(255,255,255,0.70);
+  font-weight: 700;
+}
+
+.forecast-meta{
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255,255,255,0.10);
+}
+.forecast-line{
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0;
+}
+.forecast-line .label{
+  color: rgba(255,255,255,0.60);
+  font-weight: 700;
+  font-size: 12px;
+}
+.forecast-line .value{
+  font-weight: 900;
+  font-size: 12px;
+  color: rgba(255,255,255,0.88);
+}
+
+/* =========================
+   Notices / Placeholder
+   ========================= */
+.notice, .placeholder{
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(0,0,0,0.30);
+  color: rgba(255,255,255,0.75);
+  font-weight: 700;
+}
+
+/* =========================
+   Up/Down split coloring + system numbers
+   ========================= */
+.ud-up   { color: #00e676; font-weight: 900; }
+.ud-down { color: #ff5252; font-weight: 900; }
+.ud-sep  { color: rgba(255,255,255,0.65); font-weight: 900; }
+
+.sys-pos { color: #00e676; font-weight: 900; }
+.sys-neg { color: #ff5252; font-weight: 900; }
+
+/* =========================
+   Responsive
+   ========================= */
+@media (max-width: 1400px){
+  .page{ max-width: 1200px; }
+  .layout{ grid-template-columns: 320px 1fr 320px; }
+  .kachel-container{ grid-template-columns: repeat(2, minmax(220px, 1fr)); }
+  .topics-grid{ grid-template-columns: repeat(2, minmax(240px, 1fr)); }
+}
+
+@media (max-width: 1024px){
+  .brand-logo{ position: static; display: block; margin: 16px auto 0 auto; }
+  .controls{ flex-direction: column; align-items: center; }
+  .meta{ text-align: center; }
+
+  .layout{ grid-template-columns: 1fr; }
+  .kachel-container{ grid-template-columns: 1fr; }
+  .topics-grid{ grid-template-columns: 1fr; }
+}
+
+/* ===== Tile company name (oben rechts) ===== */
+.kurs-box{ position: relative; }
+
+.tile-name{
+  position: absolute;
+  top: 10px;
+  right: 12px;
+
+  max-width: 60%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: rgba(255,255,255,0.85);
+
+  text-shadow: 0 2px 8px rgba(0,0,0,0.75);
+  pointer-events: none;
+}
+
+.tile-name{
+  position: absolute;
+  top: 10px;
+  right: 12px;
+
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+
+  color: rgba(255,255,255,0.88);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.75);
+
+  max-width: 62%;
+  text-align: right;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  /* “scharf” wirkend */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  pointer-events: none;
+}
+
+/* Firmenname oben rechts in der Kachel */
+.kurs-box .tile-name{
+  color: #00E5FF;           /* Nexxor-Cyan */
+  font-size: 15px;          /* +1 Stufe (wenn vorher ~13-14px) */
+  font-weight: 700;
+  letter-spacing: .2px;
+
+  /* besser lesbar auf hell/dunkel */
+  text-shadow:
+    0 1px 0 rgba(0,0,0,.85),
+    0 0 10px rgba(0,229,255,.25);
+
+  /* falls du ellipsis willst */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  /* optional: sauber oben ausrichten */
+  line-height: 1.15;
+  margin-bottom: 2px;
+}
+
+/* ===== Tile company name (oben rechts) — SINGLE SOURCE OF TRUTH ===== */
+.kurs-box{ position: relative; }
+
+.kurs-box .tile-name{
+  position: absolute;
+  top: 10px;
+  right: 12px;
+
+  max-width: 62%;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  /* größer + besser lesbar */
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+
+  /* LEUCHTENDES GOLD */
+  color: #D4AF37; /* kräftiges Gold */
+  text-shadow:
+    0 1px 0 rgba(0,0,0,0.90),           /* harte Kante */
+    0 0 6px rgba(212,175,55,0.28),     /* Gold-Glow */
+    0 0 12px rgba(255,211,77,0.18);     /* warmer Shine */
+
+  /* schärfer */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+
+  pointer-events: none;
+}
+
